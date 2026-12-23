@@ -6,194 +6,190 @@ const router = express.Router();
 // Get all orders
 router.get("/", async (req, res) => {
   try {
-      const result = await pool.query(
-            "SELECT * FROM orders ORDER BY created_at DESC"
-                );
+    const result = await pool.query(
+      "SELECT * FROM orders ORDER BY created_at DESC"
+    );
 
-                    res.json({
-                          success: true,
-                                orders: result.rows
-                                    });
-                                      } catch (error) {
-                                          console.error(error);
-                                              res.status(500).json({
-                                                    success: false,
-                                                          message: "Failed to fetch orders"
-                                                              });
-                                                                }
-                                                                });
+    res.json({
+      success: true,
+      orders: result.rows,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch orders",
+    });
+  }
+});
+
+// Create an order
 router.post("/", async (req, res) => {
   try {
-      const { customer_name, items, delivery_address } = req.body;
+    const { customer_name, items, delivery_address } = req.body;
+    if (typeof customer_name !== "string" || customer_name.trim() === "") {
+      return res.status(400).json({
+        success: false,
+        message: "Customer name is required",
+      });
+    }
 
-          if (!customer_name || !items || !delivery_address) {
-                return res.status(400).json({
-                        success: false,
-                                message: "All fields are required",
-                                      });
-                                          }
+    if (typeof delivery_address !== "string" || delivery_address.trim() === "") {
+      return res.status(400).json({
+        success: false,
+        message: "Delivery address is required",
+      });
+    }
 
-                                              const result = await pool.query(
-                                                    `INSERT INTO orders (customer_name, items, delivery_address, status)
-                                                           VALUES ($1, $2, $3, $4)
-                                                                  RETURNING *`,
-                                                                        [customer_name, JSON.stringify(items), delivery_address, "pending"]
-                                                                            );
+    if (!customer_name || !items || !delivery_address) {
+      return res.status(400).json({
+        success: false,
+        message: "All fields are required",
+      });
+    }
 
-                                                                                res.status(201).json({
-                                                                                      success: true,
-                                                                                            order: result.rows[0],
-                                                                                                });
-                                                                                                  } catch (error) {
-                                                                                                      console.error(error);
-                                                                                                          res.status(500).json({
-                                                                                                                success: false,
-                                                                                                                      message: "Failed to create order",
-                                                                                                                          });
-                                                                                                                            }
-                                                                                                                            });
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Items must be a non-empty array",
+      });
+    }
+    if (items.some(item => !item.quantity || item.quantity <= 0 || !Number.isInteger(item.quantity))) {
+      return res.status(400).json({
+        success: false,
+        message: "Each item must have a valid positive quantity",
+      });
+    }
+
+    const result = await pool.query(
+      `INSERT INTO orders (customer_name, items, delivery_address, status)
+       VALUES ($1, $2, $3, $4)
+       RETURNING *`,
+      [customer_name, JSON.stringify(items), delivery_address, "pending"]
+    );
+
+    res.status(201).json({
+      success: true,
+      order: result.rows[0],
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to create order",
+    });
+  }
+});
 
 // Get order by ID
 router.get("/:id", async (req, res) => {
   try {
-      const { id } = req.params;
+    const { id } = req.params;
 
-          const result = await pool.query(
-                "SELECT * FROM orders WHERE id = $1",
-                      [id]
-                          );
+    const result = await pool.query(
+      "SELECT * FROM orders WHERE id = $1",
+      [id]
+    );
 
-                              if (result.rows.length === 0) {
-                                    return res.status(404).json({
-                                            success: false,
-                                                    message: "Order not found"
-                                                          });
-                                                              }
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Order not found",
+      });
+    }
 
-                                                                  res.status(200).json({
-                                                                        success: true,
-                                                                              order: result.rows[0]
-                                                                                  });
+    res.status(200).json({
+      success: true,
+      order: result.rows[0],
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch order",
+    });
+  }
+});
 
-                                                                                    } catch (error) {
-                                                                                        console.error(error);
-                                                                                            res.status(500).json({
-                                                                                                  success: false,
-                                                                                                        message: "Failed to fetch order"
-                                                                                                            });
-                                                                                                              }
-                                                                                                              });
-                                                                                                                                                                                                                                       
-                                                                                                                          export default router;
-                                                                                                                        // Update order status
-                                                                                                                        router.patch("/:id/status", async (req, res) => {
-                                                                                                                          try {
-                                                                                                                              const { id } = req.params;
-                                                                                                                                  const { status } = req.body;
-
-                                                                                                                                      const allowedStatuses = [
-                                                                                                                                            "pending",
-                                                                                                                                                  "confirmed",
-                                                                                                                                                        "preparing",
-                                                                                                                                                              "out_for_delivery",
-                                                                                                                                                                    "delivered",
-                                                                                                                                                                          "cancelled"
-                                                                                                                                                                              ];
-
-                                                                                                                                                                                  if (!allowedStatuses.includes(status)) {
-                                                                                                                                                                                        return res.status(400).json({
-                                                                                                                                                                                                success: false,
-                                                                                                                                                                                                        message: "Invalid order status"
-                                                                                                                                                                                                              });
-                                                                                                                                                                                                                  }
-
-                                                                                                                                                                                                                      const result = await pool.query(
-                                                                                                                                                                                                                            `UPDATE orders
-                                                                                                                                                                                                                                   SET status = $1, updated_at = NOW()
-                                                                                                                                                                                                                                          WHERE id = $2
-                                                                                                                                                                                                                                                 RETURNING *`,
-                                                                                                                                                                                                                                                       [status, id]
-                                                                                                                                                                                                                                                           );
-
-                                                                                                                                                                                                                                                               if (result.rows.length === 0) {
-                                                                                                                                                                                                                                                                     return res.status(404).json({
-                                                                                                                                                                                                                                                                             success: false,
-                                                                                                                                                                                                                                                                                     message: "Order not found"
-                                                                                                                                                                                                                                                                                           });
-                                                                                                                                                                                                                                                                                               }
-
-                                                                                                                                                                                                                                                                                                   res.json({
-                                                                                                                                                                                                                                                                                                         success: true,
-                                                                                                                                                                                                                                                                                                               order: result.rows[0]
-                                                                                                                                                                                                                                                                                                                   });
-
-                                                                                                                                                                                                                                                                                                                     } catch (error) {
-                                                                                                                                                                                                                                                                                                                         console.error(error);
-                                                                                                                                                                                                                                                                                                                             res.status(500).json({
-                                                                                                                                                                                                                                                                                                                                   success: false,
-                                                                                                                                                                                                                                                                                                                                         message: "Failed to update order status"
-                                                                                                                                                                                                                                                                                                                                             });
-                                                                                                                                                                                                                                                                                                                                               }
-                                                                                                                                                                                                                                                                                                                                               });
-// Get order by ID
-router.get("/:id", async (req, res) => {
+// Update order status
+router.patch("/:id/status", async (req, res) => {
   try {
-      const { id } = req.params;
+    const { id } = req.params;
+    const { status } = req.body;
 
-          const result = await pool.query(
-                "SELECT * FROM orders WHERE id = $1",
-                      [id]
-                          );
+    const allowedStatuses = [
+      "pending",
+      "confirmed",
+      "preparing",
+      "out_for_delivery",
+      "delivered",
+      "cancelled",
+    ];
 
-                              if (result.rows.length === 0) {
-                                    return res.status(404).json({
-                                            success: false,
-                                                    message: "Order not found"
-                                                          });
-                                                              }
+    if (!allowedStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid order status",
+      });
+    }
 
-                                                                  res.json({
-                                                                        success: true,
-                                                                              order: result.rows[0]
-                                                                                  });
+    const result = await pool.query(
+      `UPDATE orders
+       SET status = $1, updated_at = NOW()
+       WHERE id = $2
+       RETURNING *`,
+      [status, id]
+    );
 
-                                                                                    } catch (error) {
-                                                                                        console.error(error);
-                                                                                            res.status(500).json({
-                                                                                                  success: false,
-                                                                                                        message: "Failed to fetch order"
-                                                                                                            });
-                                                                                                              }
-                                                                                                              });
-                                                                                                              // Delete order by ID
-                                                                                                              router.delete("/:id", async (req, res) => {
-                                                                                                                try {
-                                                                                                                    const { id } = req.params;
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Order not found",
+      });
+    }
 
-                                                                                                                        const result = await pool.query(
-                                                                                                                              "DELETE FROM orders WHERE id = $1 RETURNING *",
-                                                                                                                                    [id]
-                                                                                                                                        );
+    res.json({
+      success: true,
+      order: result.rows[0],
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to update order status",
+    });
+  }
+});
 
-                                                                                                                                            if (result.rows.length === 0) {
-                                                                                                                                                  return res.status(404).json({
-                                                                                                                                                          success: false,
-                                                                                                                                                                  message: "Order not found"
-                                                                                                                                                                        });
-                                                                                                                                                                            }
+// Delete order by ID
+router.delete("/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
 
-                                                                                                                                                                                res.json({
-                                                                                                                                                                                      success: true,
-                                                                                                                                                                                            message: "Order deleted successfully",
-                                                                                                                                                                                                  order: result.rows[0]
-                                                                                                                                                                                                      });
+    const result = await pool.query(
+      "DELETE FROM orders WHERE id = $1 RETURNING *",
+      [id]
+    );
 
-                                                                                                                                                                                                        } catch (error) {
-                                                                                                                                                                                                            console.error(error);
-                                                                                                                                                                                                                res.status(500).json({
-                                                                                                                                                                                                                      success: false,
-                                                                                                                                                                                                                            message: "Failed to delete order"
-                                                                                                                                                                                                                                });
-                                                                                                                                                                                                                                  }
-                                                                                                                                                                                                                                  });
-                                                                                                                            
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Order not found",
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Order deleted successfully",
+      order: result.rows[0],
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to delete order",
+    });
+  }
+});
+
+export default router;
