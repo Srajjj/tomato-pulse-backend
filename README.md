@@ -70,3 +70,36 @@ The API validates incoming order data before saving it.
 - Successful order creation.
 - Successful order status updates.
 - Order status history tracking.
+
+## Project Setup
+
+### Prerequisites
+
+- Node.js
+- npm
+- PostgreSQL database (Neon)
+
+# Installation
+
+1. Clone the repository:
+   
+      git clone https://github.com/Srajjj/tomato-pulse-backend.git
+
+      2. Open the project folder:
+         
+            cd tomato-pulse-backend
+
+            3. Install dependencies:
+               
+                  npm install
+
+                  4. Create a ".env" file in the root folder and add:
+                     
+                        DATABASE_URL=your_neon_database_url
+                        PORT=3000
+
+                        5. Start the development server:
+                           
+                              npm run dev
+
+                              The server will run on port 3000.
