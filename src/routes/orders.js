@@ -2,7 +2,15 @@ import express from "express";
 import pool from "../db.js";
 
 const router = express.Router();
-
+// Allowed order statuses
+const allowedStatuses = [
+  "pending",
+    "confirmed",
+      "preparing",
+        "out_for_delivery",
+          "delivered",
+            "cancelled"
+            ];
 // Get all orders
 router.get("/", async (req, res) => {
   try {
@@ -67,6 +75,10 @@ router.post("/", async (req, res) => {
        RETURNING *`,
       [customer_name, JSON.stringify(items), delivery_address, "pending"]
     );
+    await pool.query(
+      "INSERT INTO order_status_history (order_id, status) VALUES ($1, $2)",
+      [result.rows[0].id, "pending"]
+    );
 
     res.status(201).json({
       success: true,
@@ -117,14 +129,7 @@ router.patch("/:id/status", async (req, res) => {
     const { id } = req.params;
     const { status } = req.body;
 
-    const allowedStatuses = [
-      "pending",
-      "confirmed",
-      "preparing",
-      "out_for_delivery",
-      "delivered",
-      "cancelled",
-    ];
+    
 
     if (!allowedStatuses.includes(status)) {
       return res.status(400).json({
@@ -147,7 +152,12 @@ router.patch("/:id/status", async (req, res) => {
         message: "Order not found",
       });
     }
-
+// Save status history
+await pool.query(
+  `INSERT INTO order_status_history (order_id, status)
+     VALUES ($1, $2)`,
+       [id, status]
+       );
     res.json({
       success: true,
       order: result.rows[0],
@@ -191,5 +201,29 @@ router.delete("/:id", async (req, res) => {
     });
   }
 });
+// Get order status history
+router.get("/:id/history", async (req, res) => {
+  try {
+      const { id } = req.params;
 
+          const result = await pool.query(
+                `SELECT * FROM order_status_history
+                       WHERE order_id = $1
+                              ORDER BY changed_at DESC`,
+                                    [id]
+                                        );
+
+                                            res.json({
+                                                  success: true,
+                                                        history: result.rows
+                                                            });
+
+                                                              } catch (error) {
+                                                                  console.error(error);
+                                                                      res.status(500).json({
+                                                                            success: false,
+                                                                                  message: "Failed to fetch order status history"
+                                                                                      });
+                                                                                        }
+                                                                                        });
 export default router;
