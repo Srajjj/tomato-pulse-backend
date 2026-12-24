@@ -50,3 +50,23 @@ This project uses PostgreSQL with Neon Database.
 - orders: Stores customer orders and delivery details.
 - order_status_history: Stores every status change of an order.
 
+## Input Validation & Testing
+
+The API validates incoming order data before saving it.
+
+- Customer name must be a non-empty string.
+- Delivery address must be a non-empty string.
+- Items must be a non-empty array.
+- Each item must have a positive integer quantity.
+- Invalid requests return appropriate error messages.
+- Order status updates are recorded in order_status_history.
+
+### Tested Scenarios
+
+- Invalid customer name (number or empty string).
+- Invalid delivery address (number or empty string).
+- Empty or invalid items array.
+- Missing, zero, negative, decimal, or string quantity.
+- Successful order creation.
+- Successful order status updates.
+- Order status history tracking.
