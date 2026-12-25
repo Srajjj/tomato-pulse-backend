@@ -1,5 +1,6 @@
 import express from "express";
 import pool from "../db.js";
+import { assignDeliveryPartner } from "../services/dispatchService.js";
 
 const router = express.Router();
 // Allowed order statuses
@@ -80,9 +81,13 @@ router.post("/", async (req, res) => {
       [result.rows[0].id, "pending"]
     );
 
+
+    const deliveryAssignment = assignDeliveryPartner(result.rows[0]);
+
     res.status(201).json({
       success: true,
       order: result.rows[0],
+      deliveryAssignment: deliveryAssignment,
     });
   } catch (error) {
     console.error(error);
