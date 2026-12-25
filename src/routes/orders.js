@@ -62,7 +62,7 @@ router.post("/", async (req, res) => {
         message: "Items must be a non-empty array",
       });
     }
-    if (items.some(item => !item.quantity || item.quantity <= 0 || !Number.isInteger(item.quantity))) {
+    if (items.some(item => !item || typeof item !== "object" || Array.isArray(item) || !Number.isInteger(item.quantity) || item.quantity <= 0)) {
       return res.status(400).json({
         success: false,
         message: "Each item must have a valid positive quantity",
