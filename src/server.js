@@ -1,23 +1,47 @@
+
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import dotenv from "dotenv";
+import { rateLimit } from "express-rate-limit";
 import "./offerExpiryWorker.js";
 import { createServer } from "http";
 import { Server } from "socket.io";
+
 import ordersRouter from "./routes/orders.js";
 import ridersRouter from "./routes/riders.js";
 import authRouter from "./routes/auth.js";
+import paymentsRouter from "./routes/payments.js";
+import supportRouter from "./routes/support.js";
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+// API rate limiter
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+    limit: 100,
+      standardHeaders: "draft-8",
+        legacyHeaders: false,
+          message: {
+              success: false,
+                  message: "Too many requests. Please try again later."
+                    }
+                    });
 
 // Security and middleware
 app.use(helmet());
 app.use(cors());
-app.use(express.json());
+
+// Preserve raw request body for payment webhook signature verification
+app.use(
+  express.json({
+    verify: (req, res, buf) => {
+      req.rawBody = Buffer.from(buf);
+    },
+  })
+);
 
 // Welcome route
 app.get("/", (req, res) => {
@@ -38,10 +62,13 @@ app.get("/health", (req, res) => {
   });
 });
 
-// Orders API
+// API routes
+app.use("/api", apiLimiter);
 app.use("/api/orders", ordersRouter);
 app.use("/api/riders", ridersRouter);
 app.use("/api/auth", authRouter);
+app.use("/api/payments", paymentsRouter);
+app.use("/api/support", supportRouter);
 
 // Handle unknown routes
 app.use((req, res) => {
@@ -53,11 +80,12 @@ app.use((req, res) => {
 
 // Start server
 const server = createServer(app);
+
 const io = new Server(server, {
   cors: {
     origin: "*",
-    methods: ["GET", "POST"]
-  }
+    methods: ["GET", "POST"],
+  },
 });
 
 app.set("io", io);
