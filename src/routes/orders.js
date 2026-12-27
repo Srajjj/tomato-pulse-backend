@@ -51,6 +51,7 @@ router.get(
         success: true,
         orders: result.rows
       });
+
     } catch (error) {
       console.error(error);
       res.status(500).json({
@@ -61,13 +62,14 @@ router.get(
   }
 );
 
-// Create order with authentication and idempotency
+// Create order with authentication, idempotency and restaurant assignment
 router.post(
   "/",
   authenticateToken,
   authorizeRoles("customer"),
   async (req, res) => {
     const client = await pool.connect();
+    let transactionStarted = false;
 
     try {
       const { customer_name, items, delivery_address } = req.body;
@@ -129,6 +131,7 @@ router.post(
 
       const key = idempotencyKey.trim();
 
+      // Check duplicate request
       const existing = await client.query(
         "SELECT * FROM orders WHERE idempotency_key = $1",
         [key]
@@ -142,15 +145,33 @@ router.post(
         });
       }
 
-      await client.query("BEGIN");
+      // Find an available restaurant
+      const restaurantResult = await client.query(
+        "SELECT id FROM restaurants ORDER BY id LIMIT 1"
+      );
 
+      if (restaurantResult.rows.length === 0) {
+        return res.status(503).json({
+          success: false,
+          message: "No restaurant available"
+        });
+      }
+
+      const restaurantId = restaurantResult.rows[0].id;
+
+      await client.query("BEGIN");
+      transactionStarted = true;
+
+      // Create order with restaurant assignment
       const result = await client.query(
         `INSERT INTO orders
-         (customer_id, customer_name, items, delivery_address, status, idempotency_key)
-         VALUES ($1, $2, $3, $4, $5, $6)
+         (customer_id, restaurant_id, customer_name, items,
+          delivery_address, status, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING *`,
         [
           req.user.id,
+          restaurantId,
           customer_name.trim(),
           JSON.stringify(items),
           delivery_address.trim(),
@@ -159,6 +180,7 @@ router.post(
         ]
       );
 
+      // Save initial order status
       await client.query(
         `INSERT INTO order_status_history (order_id, status)
          VALUES ($1, $2)`,
@@ -166,7 +188,9 @@ router.post(
       );
 
       await client.query("COMMIT");
+      transactionStarted = false;
 
+      // Assign delivery partner
       const deliveryAssignment = await assignDeliveryPartner(
         result.rows[0]
       );
@@ -178,6 +202,11 @@ router.post(
       });
 
     } catch (error) {
+      if (transactionStarted) {
+        await client.query("ROLLBACK").catch(() => {});
+      }
+
+      // Handle duplicate idempotency key
       if (error.code === "23505") {
         const existing = await pool.query(
           "SELECT * FROM orders WHERE idempotency_key = $1",
@@ -284,6 +313,7 @@ router.patch(
 
       if (currentResult.rows.length === 0) {
         await client.query("ROLLBACK");
+
         return res.status(404).json({
           success: false,
           message: "Order not found"
@@ -297,6 +327,7 @@ router.patch(
         String(order.restaurant_id) !== String(req.user.id)
       ) {
         await client.query("ROLLBACK");
+
         return res.status(403).json({
           success: false,
           message: "You cannot update this order"
@@ -308,6 +339,7 @@ router.patch(
         String(order.rider_id) !== String(req.user.id)
       ) {
         await client.query("ROLLBACK");
+
         return res.status(403).json({
           success: false,
           message: "You cannot update this order"
@@ -316,6 +348,7 @@ router.patch(
 
       if (!statusTransitions[order.status]?.includes(status)) {
         await client.query("ROLLBACK");
+
         return res.status(409).json({
           success: false,
           message: `Cannot change status from ${order.status} to ${status}`
